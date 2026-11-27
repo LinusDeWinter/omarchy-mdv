@@ -13,6 +13,7 @@
 #include <wx/msgdlg.h>
 #include <wx/filename.h>
 #include <wx/file.h>
+#include <wx/filesys.h>
 #include <wx/utils.h>
 #include <wx/datetime.h>
 #include <wx/uri.h>
@@ -25,17 +26,16 @@ namespace {
 
 constexpr const char* kAppName = "mark-preview";
 
-bool ReadFileUtf8(const wxString& path, std::string& out) {
-    wxFile f;
-    if (!f.Open(path, wxFile::read)) return false;
+bool ReadFileUtf8(wxFile& f, std::string& out) {
     wxFileOffset size = f.Length();
     if (size < 0) return false;
     out.resize(static_cast<size_t>(size));
-    if (size == 0) return true;
-    ssize_t n = f.Read(out.data(), static_cast<size_t>(size));
-    if (n < 0) return false;
-    out.resize(static_cast<size_t>(n));
-    return true;
+    return size == 0 || f.Read(out.data(), out.size()) == size;
+}
+
+bool ReadFileUtf8(const wxString& path, std::string& out) {
+    wxFile file;
+    return file.Open(path, wxFile::read) && ReadFileUtf8(file, out);
 }
 
 bool IsMarkdownPath(const wxString& path) {
@@ -84,6 +84,8 @@ MainFrame::MainFrame(bool use_default_theme)
         webview_->EnableContextMenu(false);
         Bind(wxEVT_WEBVIEW_NAVIGATING, &MainFrame::OnNavigating, this, webview_->GetId());
         Bind(wxEVT_WEBVIEW_LOADED,     &MainFrame::OnLoaded,     this, webview_->GetId());
+        task_bridge_ = webview_->AddScriptMessageHandler("mpTask");
+        Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &MainFrame::OnTaskMessage, this, webview_->GetId());
         // WebKit2GTK occasionally drops mouse wheel events on certain
         // monitor/scaling/tiling combinations under XWayland. Forward wheel
         // events to the page via JS scrollBy as a robust fallback.
@@ -213,13 +215,14 @@ void MainFrame::OpenFile(const wxString& path) {
     UpdateStatusFile();
 }
 
-void MainFrame::Reload(bool keep_scroll) {
+void MainFrame::Reload(bool keep_scroll, bool only_if_changed) {
     if (current_path_.empty()) return;
     std::string md;
     if (!ReadFileUtf8(current_path_, md)) {
         SetStatusText("File missing", 0);
         return;
     }
+    if (only_if_changed && md == rendered_markdown_) return;
     long y = keep_scroll ? GetCurrentScrollY() : 0;
     DoRender(md, current_path_, y);
     UpdateStatusReloadTime();
@@ -227,6 +230,7 @@ void MainFrame::Reload(bool keep_scroll) {
 
 void MainFrame::LoadHtmlPage(const std::string& html) {
     if (!webview_) return;
+    page_url_.clear();
     // Write the page to a file under the assets temp dir, then LoadURL it.
     // Loading from the same directory as bundled CSS/JS/fonts means WebKit
     // treats them as same-origin and avoids file:// access restrictions.
@@ -237,33 +241,65 @@ void MainFrame::LoadHtmlPage(const std::string& html) {
     }
     wxString page_path = assets_dir + wxFileName::GetPathSeparator() + "_page.html";
     wxFile out;
-    if (out.Create(page_path, /*overwrite=*/true)) {
-        out.Write(html.data(), html.size());
-        out.Close();
-        webview_->LoadURL("file://" + page_path);
+    if (out.Create(page_path, /*overwrite=*/true) &&
+        out.Write(html.data(), html.size()) == html.size() && out.Close()) {
+        page_url_ = wxFileSystem::FileNameToURL(wxFileName(page_path));
+        webview_->LoadURL(page_url_);
     } else {
         webview_->SetPage(html, "");
     }
 }
 
 void MainFrame::ShowWelcome() {
+    task_token_.clear();
+    task_offsets_.clear();
+    rendered_markdown_.clear();
     LoadHtmlPage(WelcomeHtml(theme_, palette_));
 }
 
 void MainFrame::DoRender(const std::string& md, const wxString& file_path, long scroll_y) {
     if (!webview_) return;
-    RenderResult r = Renderer::Render(md, file_path, theme_, scroll_y, palette_);
+    const bool editable = task_bridge_ && wxFileName::IsFileWritable(file_path);
+    RenderResult r = Renderer::Render(md, file_path, theme_, scroll_y, palette_, editable);
+    rendered_markdown_ = md;
+    task_token_ = editable ? wxString::FromUTF8(r.task_token) : wxString();
+    task_offsets_ = std::move(r.task_offsets);
     LoadHtmlPage(r.html);
 }
 
 long MainFrame::GetCurrentScrollY() {
     if (!webview_) return 0;
+#ifdef __WXGTK__
+    auto* native = static_cast<WebKitWebView*>(webview_->GetNativeBackend());
+    if (!native) return 0;
+
+    // wxWebView::RunScript wraps its argument in eval(), which the preview's
+    // content security policy blocks. Evaluate directly in WebKit instead.
+    struct ScrollQuery {
+        GMainLoop* loop;
+        long y = 0;
+    } query{g_main_loop_new(g_main_context_get_thread_default(), FALSE)};
+    webkit_web_view_evaluate_javascript(native, "Math.round(window.scrollY)", -1,
+        "mark-preview", nullptr, nullptr,
+        [](GObject* object, GAsyncResult* result, gpointer data) {
+            auto& query = *static_cast<ScrollQuery*>(data);
+            if (auto* value = webkit_web_view_evaluate_javascript_finish(WEBKIT_WEB_VIEW(object), result, nullptr)) {
+                if (jsc_value_is_number(value)) query.y = static_cast<long>(jsc_value_to_double(value));
+                g_object_unref(value);
+            }
+            g_main_loop_quit(query.loop);
+        }, &query);
+    g_main_loop_run(query.loop);
+    g_main_loop_unref(query.loop);
+    return query.y;
+#else
     wxString out;
     if (webview_->RunScript("String(window.scrollY || 0)", &out)) {
         long v = 0;
         if (out.ToLong(&v)) return v;
     }
     return 0;
+#endif
 }
 
 void MainFrame::UpdateTitle() {
@@ -323,7 +359,52 @@ void MainFrame::OnAbout(wxCommandEvent&) {
                  "About mark-preview", wxOK | wxICON_INFORMATION, this);
 }
 
-void MainFrame::OnFileChanged(wxCommandEvent&) { Reload(true); }
+void MainFrame::OnFileChanged(wxCommandEvent& evt) {
+    if (evt.GetString() == current_path_) Reload(true, true);
+}
+
+void MainFrame::OnTaskMessage(wxWebViewEvent& evt) {
+    if (task_token_.empty() || page_url_.empty() || evt.GetURL().BeforeFirst('#') != page_url_) return;
+    wxString task;
+    if (!evt.GetString().StartsWith(task_token_ + ":", &task)) return;
+    const wxString state = task.AfterFirst(':');
+    unsigned long index;
+    if ((state != "0" && state != "1") || !task.BeforeFirst(':').ToULong(&index) ||
+        index >= task_offsets_.size()) return;
+
+    const size_t offset = task_offsets_[index];
+    std::string disk;
+    bool changed_externally = false;
+    {
+        wxLogNull quiet;
+        wxFile file;
+        if (file.Open(current_path_, wxFile::read_write) && ReadFileUtf8(file, disk)) {
+            changed_externally = disk != rendered_markdown_;
+            if (!changed_externally) {
+                // Update only the checkbox byte on the validated file handle.
+                // This also preserves permissions, symlinks and line endings.
+                const char current = disk[offset];
+                const char mark = state == "1" ? (current == 'X' ? 'X' : 'x') : ' ';
+                if (current == mark) return;
+                if (file.Seek(static_cast<wxFileOffset>(offset)) != wxInvalidOffset &&
+                    file.Write(&mark, 1) == 1 && file.Close()) {
+                    rendered_markdown_[offset] = mark;
+                    SetStatusText("Task saved", 1);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Restore the displayed state on failure or show the newer file contents.
+    task_token_.clear();
+    {
+        wxLogNull quiet;
+        if (!ReadFileUtf8(current_path_, disk)) disk = rendered_markdown_;
+    }
+    DoRender(disk, current_path_, GetCurrentScrollY());
+    SetStatusText(changed_externally ? "File changed; try again" : "Could not save task", 1);
+}
 
 void MainFrame::OnNavigating(wxWebViewEvent& evt) {
     wxString url = evt.GetURL();
@@ -373,7 +454,14 @@ void MainFrame::OnLoaded(wxWebViewEvent& /*evt*/) {
 void MainFrame::ScrollWebViewBy(long dx, long dy) {
     if (!webview_) return;
     wxString js = wxString::Format("window.scrollBy(%ld, %ld);", dx, dy);
+#ifdef __WXGTK__
+    if (auto* native = static_cast<WebKitWebView*>(webview_->GetNativeBackend())) {
+        webkit_web_view_evaluate_javascript(native, js.utf8_str(), -1,
+            "mark-preview", nullptr, nullptr, nullptr, nullptr);
+    }
+#else
     webview_->RunScript(js);
+#endif
 }
 
 #ifdef __WXGTK__

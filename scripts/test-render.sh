@@ -24,7 +24,7 @@ fail=0
 expect() {
     local label="$1"; local pattern="$2"; local min="${3:-1}"
     local count
-    count=$(grep -c -F "$pattern" "$OUT" || true)
+    count=$(grep -c -F -- "$pattern" "$OUT" || true)
     if [[ "$count" -ge "$min" ]]; then
         printf "  ok  %-35s (%d)\n" "$label" "$count"
         pass=$((pass+1))
@@ -133,6 +133,18 @@ expect "currency left alone"       'escaped $5 and $10 or $20'
 expect "inline code left alone"    '<code>\(literal\)</code> and <code>$x$</code>'
 expect "fenced TeX left alone"      '\[literal\]'
 expect "chart source preserved"    'line [1, 4, 9]'
+
+printf '%s\r\n' '- [ ] Unchecked, with a literal [x]' \
+    $'\t- [X] Nested task' '1. [x] Ordered task' '' \
+    '```md' '- [ ] Example only' '```' > "$FIXTURE"
+./build/mp-render "$FIXTURE" > "$OUT" 2>/dev/null
+
+echo "== task checkbox markup =="
+expect "interactive task IDs"   'data-mp-task=' 3
+expect "checked states"         'disabled checked data-mp-task=' 2
+expect "literal [x] unchanged"  'Unchecked, with a literal [x]'
+expect "fenced example intact"  '- [ ] Example only'
+expect "script policy"         "script-src 'nonce-"
 
 echo
 echo "Result: pass=$pass fail=$fail"

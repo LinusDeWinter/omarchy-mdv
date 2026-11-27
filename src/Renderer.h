@@ -4,12 +4,15 @@
 
 #include <wx/string.h>
 #include <string>
+#include <vector>
 
 namespace mp {
 
 struct RenderResult {
     std::string html;
     wxString    base_url; // file:// URL to pass to wxWebView::SetPage as base
+    std::string task_token;
+    std::vector<size_t> task_offsets;
 };
 
 class Renderer {
@@ -24,7 +27,8 @@ public:
                                const wxString&    file_path,
                                Theme              theme,
                                long               scroll_y,
-                               const std::optional<OmarchyPalette>& palette = std::nullopt);
+                               const std::optional<OmarchyPalette>& palette = std::nullopt,
+                               bool               edit_tasks = false);
 };
 
 } // namespace mp

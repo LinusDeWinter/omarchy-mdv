@@ -1,6 +1,20 @@
 (function () {
   var cfg = window.__MARK_PREVIEW__ || { theme: 'light', scrollY: 0 };
 
+  var taskBridge = window.mpTask || window.webkit?.messageHandlers?.mpTask;
+  if (cfg.editTasks && window.location.protocol === 'file:' && typeof taskBridge?.postMessage === 'function') {
+    document.querySelectorAll('input.mp-task[data-mp-task^="' + cfg.taskToken + ':"]').forEach(function (box) {
+      box.disabled = false;
+      box.addEventListener('click', function (event) {
+        if (!event.isTrusted) {
+          event.preventDefault();
+          return;
+        }
+        taskBridge.postMessage(box.dataset.mpTask + ':' + Number(box.checked));
+      });
+    });
+  }
+
   var lastJump;
   var scrolledByUser = false;
 

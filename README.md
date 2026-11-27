@@ -1,76 +1,44 @@
-# mark-preview
+# omarchy-mdv
 
-A simple Markdown viewer for Omarchy (Arch Linux + Hyprland). Designed to be
-portable to macOS and Windows.
+A Markdown viewer for Omarchy that follows your desktop theme, lets you
+check off tasks in the source file, and renders math and diagrams offline.
 
-![mark-preview rendering its own README in dark mode](docs/screenshot.png)
+Forked from [komagata/mark-preview](https://github.com/komagata/mark-preview).
 
-## Install
-
-### Arch Linux / Omarchy (recommended)
+## Install on Omarchy
 
 ```sh
-yay -S mark-preview-git        # or: paru -S mark-preview-git
+omarchy pkg add wxwidgets-gtk3 webkit2gtk-4.1 cmark-gfm cmake pkgconf python curl
+git clone https://github.com/LinusDeWinter/omarchy-mdv.git
+cd omarchy-mdv
+./scripts/fetch-assets.sh
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+install -Dm755 build/mark-preview "$HOME/.local/bin/omarchy-mdv"
 ```
 
-The AUR package
-[`mark-preview-git`](https://aur.archlinux.org/packages/mark-preview-git)
-installs `/usr/bin/mark-preview` plus a `.desktop` entry, so the app shows
-up in walker / GNOME / KDE launchers and is offered as an "Open with" target
-for `.md` files.
-
-### Pre-built binaries
-
-Grab the latest release from
-[**GitHub Releases**](https://github.com/komagata/mark-preview/releases/latest):
-
-| Platform | Asset |
-| --- | --- |
-| Linux x86_64 (any distro) | `mark-preview-linux-x86_64.AppImage` |
-| macOS (Apple Silicon)     | `mark-preview-macos-arm64.tar.gz`   |
-
-```sh
-# Linux AppImage
-chmod +x mark-preview-linux-x86_64.AppImage
-./mark-preview-linux-x86_64.AppImage path/to/foo.md
-
-# macOS
-tar -xzf mark-preview-macos-arm64.tar.gz
-open mark-preview.app
-```
-
-Intel macOS and Windows binaries are not built yet — build from source for
-those (see below).
+You can also run `./build/mark-preview` from the checkout. The CMake build still
+uses the upstream executable name; the local install above exposes `omarchy-mdv`.
 
 ## Features
 
-- **GFM** parsing via `cmark-gfm`
-- **LaTeX math** via MathJax, **diagrams and XY line/bar charts** via Mermaid, **code highlight** via highlight.js — all bundled, no network needed at runtime
-- **Auto-reload** on file changes (so you can edit in Neovim and see the result live)
-- **Live Omarchy colors** for Markdown, code, and diagrams, with built-in GitHub light and dark palettes available
-- **Single binary** with all assets embedded
-
-See [SPEC.md](SPEC.md) for the full specification.
-
-## Build from source
-
-```sh
-sudo pacman -S wxwidgets-gtk3 webkit2gtk cmark-gfm cmake pkgconf
-./scripts/fetch-assets.sh        # downloads bundled rendering assets once
-cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j
-./build/mark-preview samples/demo.md
-```
+- **GitHub Flavored Markdown** with interactive task lists and automatic reloads on file changes.
+- **Live Omarchy colors** for Markdown, code, and diagrams, with built-in GitHub light and dark palettes available.
+- **LaTeX math** via MathJax, **diagrams and XY charts** via Mermaid, and **syntax highlighting** via highlight.js. All three render offline.
 
 ## Usage
 
 ```sh
-mark-preview                     # empty window
-mark-preview path/to/foo.md      # open a file
-mark-preview -d path/to/foo.md   # keep the built-in color scheme (--default)
-mark-preview --help              # show CLI help
-mark-preview --version
+omarchy-mdv path/to/file.md
+omarchy-mdv --default path/to/file.md
+omarchy-mdv --help
+omarchy-mdv --version
 ```
+
+Click a task checkbox, or focus it with `Tab` and press `Space`, to toggle it.
+The viewer saves the change immediately to the Markdown file, changing only
+the marker (`- [ ]` ↔ `- [x]`). Read-only files display disabled checkboxes.
+If the file changed since it was rendered, the viewer reloads it before you try again.
 
 Open previews follow the active Omarchy palette when it changes. If no Omarchy
 palette is available, the viewer follows the system's light/dark preference
@@ -107,35 +75,15 @@ External `http(s)` links open in the OS default browser. Relative links to
 other `.md` files reopen inside the viewer. Images and other relative
 assets are loaded from the markdown file's directory.
 
-## Project layout
-
-```
-src/                 C++ source
-assets/              Downloaded by scripts/fetch-assets.sh and embedded at build time
-cmake/               EmbedAssets.cmake + embed_asset.py
-scripts/
-  fetch-assets.sh    Idempotent asset downloader (curl + jsdelivr CDN)
-  test-render.sh     Smoke test (renders samples/demo.md, checks key tokens)
-samples/             Demo Markdown files
-```
-
-The build produces two binaries:
-
-- `build/mark-preview` — the GUI viewer (links wxWebView / WebKit2GTK).
-- `build/mp-render`    — a console-only renderer that prints the rendered
-                          HTML to stdout. Used by `scripts/test-render.sh`
-                          and useful for debugging.
-
 ## Tests
 
 ```sh
 ./scripts/test-render.sh
 ```
 
-Verifies that the rendering pipeline produces the expected HTML (code blocks
-with `class="language-X"`, GFM tables, task-list checkboxes, math delimiters,
-embedded asset URLs, and that raw `<script>` tags are escaped).
+The script uses `build/mp-render`, a console-only renderer, to check rendered
+HTML for GFM tables and tasks, math, bundled assets, and page separators.
 
 ## License
 
-MIT. See `LICENSE` for bundled-asset attributions.
+MIT. See [LICENSE](LICENSE) for upstream and bundled-asset notices.

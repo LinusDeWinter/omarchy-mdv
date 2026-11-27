@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdlib>
+#include <random>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -265,7 +266,60 @@ void RewriteUrls(cmark_node* root, const std::string& base_prefix) {
     cmark_iter_free(iter);
 }
 
-std::string MarkdownToHtml(const std::string& md, const std::string& base_prefix) {
+std::string PageNonce() {
+    std::random_device random;
+    std::uniform_int_distribution<int> digit(0, 15);
+    std::string nonce;
+    for (int i = 0; i < 32; ++i) nonce += "0123456789abcdef"[digit(random)];
+    return nonce;
+}
+
+void AddTaskCheckboxes(cmark_node* document, std::string_view source, RenderResult& result) {
+    std::vector<size_t> line_starts{0};
+    for (size_t end = source.find_first_of("\r\n"); end != std::string_view::npos;
+         end = source.find_first_of("\r\n", line_starts.back())) {
+        line_starts.push_back(end + (source.substr(end, 2) == "\r\n" ? 2 : 1));
+    }
+
+    auto* tasklist = cmark_find_syntax_extension("tasklist");
+    auto* iter = cmark_iter_new(document);
+    for (auto event = cmark_iter_next(iter); event != CMARK_EVENT_DONE; event = cmark_iter_next(iter)) {
+        if (event != CMARK_EVENT_ENTER) continue;
+        auto* item = cmark_iter_get_node(iter);
+        if (cmark_node_get_type(item) != CMARK_NODE_ITEM ||
+            cmark_node_get_syntax_extension(item) != tasklist) continue;
+
+        const int line = cmark_node_get_start_line(item);
+        const int column = cmark_node_get_start_column(item);
+        if (line <= 0 || static_cast<size_t>(line) > line_starts.size() || column <= 0) continue;
+        const size_t start = line_starts[line - 1] + column - 1;
+        if (start >= source.size()) continue;
+        const auto text = source.substr(start, source.find_first_of("\r\n", start) - start);
+        const auto space = text.find_first_of(" \t");
+        if (space == std::string_view::npos) continue;
+        const auto marker = text.find_first_not_of(" \t", space);
+        if (marker == std::string_view::npos) continue;
+        const auto box = text.substr(marker, 3);
+        if (box != "[ ]" && box != "[x]" && box != "[X]") continue;
+
+        // Render the ordinary list item ourselves, with an ID tied to the source
+        // byte and this page. cmark's task renderer always disables its inputs.
+        auto* input = cmark_node_new(CMARK_NODE_CUSTOM_BLOCK);
+        std::string html = "<input type=\"checkbox\" class=\"mp-task\" aria-label=\"Task status\" disabled";
+        if (box != "[ ]") html += " checked";
+        html += " data-mp-task=\"" + result.task_token + ":" + std::to_string(result.task_offsets.size()) + "\"> ";
+        cmark_node_set_on_enter(input, html.c_str());
+        if (cmark_node_prepend_child(item, input)) {
+            cmark_node_set_syntax_extension(item, nullptr);
+            result.task_offsets.push_back(start + marker + 1);
+        } else {
+            cmark_node_free(input);
+        }
+    }
+    cmark_iter_free(iter);
+}
+
+std::string MarkdownToHtml(const std::string& md, RenderResult& result) {
     EnsureExtensions();
 
     // No CMARK_OPT_GITHUB_PRE_LANG: highlight.js and Mermaid expect
@@ -294,7 +348,8 @@ std::string MarkdownToHtml(const std::string& md, const std::string& base_prefix
     cmark_node* doc = cmark_parser_finish(parser);
 
     MarkPageBreaks(doc, md);
-    RewriteUrls(doc, base_prefix);
+    RewriteUrls(doc, result.base_url.utf8_string());
+    AddTaskCheckboxes(doc, md, result);
 
     cmark_llist* extensions = cmark_parser_get_syntax_extensions(parser);
     char* html_c = cmark_render_html(doc, options, extensions);
@@ -328,20 +383,22 @@ RenderResult Renderer::Render(const std::string& markdown_utf8,
                               const wxString&    file_path,
                               Theme              theme,
                               long               scroll_y,
-                              const std::optional<OmarchyPalette>& palette) {
-    wxString base_url;
+                              const std::optional<OmarchyPalette>& palette,
+                              bool edit_tasks) {
+    RenderResult result;
+    result.task_token = PageNonce();
     if (!file_path.empty()) {
         wxFileName fn(file_path);
         wxString dir = fn.GetPath();
         if (!dir.empty()) {
             wxFileName d;
             d.AssignDir(dir);
-            base_url = wxFileSystem::FileNameToURL(d);
-            if (!base_url.EndsWith("/")) base_url += "/";
+            result.base_url = wxFileSystem::FileNameToURL(d);
+            if (!result.base_url.EndsWith("/")) result.base_url += "/";
         }
     }
 
-    std::string body = MarkdownToHtml(markdown_utf8, base_url.utf8_string());
+    std::string body = MarkdownToHtml(markdown_utf8, result);
 
     std::string tmpl = Resources::GetTemplate();
 
@@ -351,17 +408,20 @@ RenderResult Renderer::Render(const std::string& markdown_utf8,
     const char* hljs_css = (theme == Theme::Dark) ? "github-dark.min.css" : "github.min.css";
 
     ReplaceAll(tmpl, "__THEME__", theme_name);
+    ReplaceAll(tmpl, "__NONCE__", result.task_token);
+    ReplaceAll(tmpl, "__EDIT_TASKS__", edit_tasks ? "true" : "false");
     ReplaceAll(tmpl, "__PALETTE_CLASS__", palette ? "mp-omarchy" : "");
     ReplaceAll(tmpl, "__PALETTE_VARS__", palette ? palette->CssVariables() : "");
     ReplaceAll(tmpl, "__TITLE__", EscapeHtml(title));
-    ReplaceAll(tmpl, "__BASE_URL__", EscapeHtml(base_url));
+    ReplaceAll(tmpl, "__BASE_URL__", EscapeHtml(result.base_url));
     ReplaceAll(tmpl, "__ASSETS_URL__", EscapeHtml(Resources::GetAssetsBaseUrl()));
     ReplaceAll(tmpl, "__GHMD_CSS__", ghmd_css);
     ReplaceAll(tmpl, "__HLJS_CSS__", hljs_css);
     ReplaceAll(tmpl, "__SCROLL_Y__", std::to_string(scroll_y));
     ReplaceAll(tmpl, "__CONTENT__", body);
 
-    return { std::move(tmpl), base_url };
+    result.html = std::move(tmpl);
+    return result;
 }
 
 } // namespace mp

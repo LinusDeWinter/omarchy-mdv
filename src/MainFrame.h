@@ -33,7 +33,7 @@ private:
     };
 
     void BuildAccelerators();
-    void Reload(bool keep_scroll = true);
+    void Reload(bool keep_scroll = true, bool only_if_changed = false);
     void ShowWelcome();
     void LoadHtmlPage(const std::string& html);
     void DoRender(const std::string& md, const wxString& file_path, long scroll_y);
@@ -48,6 +48,7 @@ private:
     void OnFileChanged(wxCommandEvent&);
     void OnNavigating(wxWebViewEvent& evt);
     void OnLoaded(wxWebViewEvent& evt);
+    void OnTaskMessage(wxWebViewEvent& evt);
     void OnSysColourChanged(wxSysColourChangedEvent& evt);
     void OnThemeTimer(wxTimerEvent&);
     void ApplyTheme();
@@ -67,6 +68,11 @@ private:
 
     wxWebView*                       webview_ = nullptr;
     wxString                         current_path_;
+    wxString                         page_url_;
+    bool                             task_bridge_ = false;
+    wxString                         task_token_;
+    std::vector<size_t>              task_offsets_;
+    std::string                      rendered_markdown_;
     Theme                            theme_ = Theme::Light;
     bool                             use_default_theme_;
     std::optional<OmarchyPalette>    palette_;

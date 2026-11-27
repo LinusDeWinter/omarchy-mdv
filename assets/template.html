@@ -2,6 +2,7 @@
 <html lang="en" data-theme="__THEME__" class="__PALETTE_CLASS__" style="__PALETTE_VARS__">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'nonce-__NONCE__'; frame-src 'none'; object-src 'none'; form-action 'none'">
 <title>__TITLE__</title>
 <base href="__BASE_URL__">
 <link rel="stylesheet" href="__ASSETS_URL__/__GHMD_CSS__">
@@ -15,6 +16,7 @@ body { box-sizing: border-box; padding: 32px 48px; }
 .mermaid { background: transparent; text-align: center; margin: 16px 0; }
 .mermaid svg { max-width: 100%; height: auto; }
 .mp-math { white-space: pre-wrap; }
+.mp-task:not(:disabled) { cursor: pointer; }
 /* Nautilus-style overlay scrollbar: invisible by default, faintly visible
    when the cursor is anywhere in the document, brighter on direct hover,
    completely hidden when the window loses focus. */
@@ -102,8 +104,10 @@ html.mp-omarchy[data-theme="dark"] { background-color: var(--mp-background); }
 <article class="markdown-body">
 __CONTENT__
 </article>
-<script>
-window.__MARK_PREVIEW__ = { theme: "__THEME__", scrollY: __SCROLL_Y__ };
+<script nonce="__NONCE__">
+window.__MARK_PREVIEW__ = {
+  theme: "__THEME__", scrollY: __SCROLL_Y__, editTasks: __EDIT_TASKS__, taskToken: "__NONCE__"
+};
 window.MathJax = {
   startup: { typeset: false },
   options: { enableMenu: false },
@@ -116,9 +120,9 @@ window.MathJax = {
   svg: { fontCache: 'local' }
 };
 </script>
-<script src="__ASSETS_URL__/mathjax/tex-svg-full.js"></script>
-<script src="__ASSETS_URL__/highlight/highlight.min.js"></script>
-<script src="__ASSETS_URL__/mermaid/mermaid-11.min.js"></script>
-<script src="__ASSETS_URL__/app.js"></script>
+<script nonce="__NONCE__" src="__ASSETS_URL__/mathjax/tex-svg-full.js"></script>
+<script nonce="__NONCE__" src="__ASSETS_URL__/highlight/highlight.min.js"></script>
+<script nonce="__NONCE__" src="__ASSETS_URL__/mermaid/mermaid-11.min.js"></script>
+<script nonce="__NONCE__" src="__ASSETS_URL__/app.js"></script>
 </body>
 </html>
