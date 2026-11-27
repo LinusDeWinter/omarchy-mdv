@@ -45,9 +45,9 @@ those (see below).
 ## Features
 
 - **GFM** parsing via `cmark-gfm`
-- **Math** via KaTeX, **diagrams** via Mermaid, **code highlight** via highlight.js — all bundled, no network needed at runtime
+- **LaTeX math** via MathJax, **diagrams and XY line/bar charts** via Mermaid, **code highlight** via highlight.js — all bundled, no network needed at runtime
 - **Auto-reload** on file changes (so you can edit in Neovim and see the result live)
-- **Light/Dark** GitHub-style themes, following the system color scheme
+- **Live Omarchy colors** for Markdown, code, and diagrams, with built-in GitHub light and dark palettes available
 - **Single binary** with all assets embedded
 
 See [SPEC.md](SPEC.md) for the full specification.
@@ -56,7 +56,7 @@ See [SPEC.md](SPEC.md) for the full specification.
 
 ```sh
 sudo pacman -S wxwidgets-gtk3 webkit2gtk cmark-gfm cmake pkgconf
-./scripts/fetch-assets.sh        # downloads KaTeX/Mermaid/highlight.js once
+./scripts/fetch-assets.sh        # downloads bundled rendering assets once
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ./build/mark-preview samples/demo.md
@@ -67,9 +67,15 @@ cmake --build build -j
 ```sh
 mark-preview                     # empty window
 mark-preview path/to/foo.md      # open a file
+mark-preview -d path/to/foo.md   # keep the built-in color scheme (--default)
 mark-preview --help              # show CLI help
 mark-preview --version
 ```
+
+Open previews follow the active Omarchy palette when it changes. If no Omarchy
+palette is available, the viewer follows the system's light/dark preference
+using its built-in GitHub palettes. `--default` (or `-d`) uses the built-in
+palette selected by the system's appearance at launch and keeps it for that window.
 
 Launch under native Wayland (the default on Hyprland) — **do not set
 `GDK_BACKEND=x11`**: on at least some HiDPI / multi-monitor setups the
@@ -86,6 +92,14 @@ Inside the window:
 | Quit            | `Ctrl+Q`         |
 | Zoom in / out   | `Ctrl++` / `Ctrl+-` |
 | Reset zoom      | `Ctrl+0`         |
+| Scroll down / up | `j` / `k`       |
+| Previous / next page | `h` / `l`   |
+
+A page starts at the top of the document or at a standalone `---` horizontal rule.
+Use `$…$` or `\(...\)` for inline math, and `$$…$$` or `\[...\]` for display math.
+Standalone AMS environments such as `\begin{align}…\end{align}` also work.
+For an offline data chart, use a fenced `mermaid` block containing `xychart` and
+a series such as `line [1, 4, 9]`.
 
 Drag and drop a `.md` file onto the window to open it.
 

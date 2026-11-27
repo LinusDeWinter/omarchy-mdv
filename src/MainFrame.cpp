@@ -43,14 +43,17 @@ bool IsMarkdownPath(const wxString& path) {
     return ext == "md" || ext == "markdown" || ext == "mdown" || ext == "mkd" || ext == "mkdn";
 }
 
-std::string WelcomeHtml() {
-    return R"(<!DOCTYPE html>
-<html><head><meta charset="utf-8"><title>mark-preview</title>
+std::string WelcomeHtml(Theme theme, const std::optional<OmarchyPalette>& palette) {
+    return std::string(R"(<!DOCTYPE html>
+<html data-theme=")") + ThemeName(theme) + "\" style=\"" +
+        (palette ? palette->CssVariables() : "") + R"("><head><meta charset="utf-8"><title>mark-preview</title>
 <style>
 html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }
-body { display: grid; place-items: center; color: #6e7781; background: #ffffff; }
-@media (prefers-color-scheme: dark) {
-  body { color: #8b949e; background: #0d1117; }
+body { display: grid; place-items: center; color: var(--mp-foreground, #6e7781);
+       background: var(--mp-background, #ffffff); }
+html[data-theme="dark"] { color-scheme: dark; }
+html[data-theme="dark"] body {
+  color: var(--mp-foreground, #8b949e); background: var(--mp-background, #0d1117);
 }
 .box { text-align: center; opacity: 0.9; }
 .box h1 { font-weight: 600; font-size: 18px; margin: 0 0 8px; }
@@ -66,8 +69,9 @@ kbd { font-family: ui-monospace, monospace; background: rgba(127,127,127,0.15);
 
 } // namespace
 
-MainFrame::MainFrame()
-    : wxFrame(nullptr, wxID_ANY, kAppName, wxDefaultPosition, wxSize(1000, 800)) {
+MainFrame::MainFrame(bool use_default_theme)
+    : wxFrame(nullptr, wxID_ANY, kAppName, wxDefaultPosition, wxSize(1000, 800)),
+      use_default_theme_(use_default_theme), theme_timer_(this) {
     BuildAccelerators();
     CreateStatusBar(2);
     int widths[] = { -3, -1 };
@@ -126,7 +130,16 @@ MainFrame::MainFrame()
     Bind(MP_EVT_FILE_CHANGED, &MainFrame::OnFileChanged, this);
     Bind(wxEVT_SYS_COLOUR_CHANGED, &MainFrame::OnSysColourChanged, this);
 
-    theme_ = ThemeDetector::Detect();
+    if (!use_default_theme_) {
+        palette_ = ThemeDetector::ReadOmarchyPalette();
+#ifdef __linux__
+        // Omarchy replaces the entire theme directory on each switch.
+        // Reopen the palette by path rather than watching the old inode.
+        Bind(wxEVT_TIMER, &MainFrame::OnThemeTimer, this, theme_timer_.GetId());
+        theme_timer_.Start(750);
+#endif
+    }
+    ApplyTheme();
     watcher_ = std::make_unique<FileWatcher>(this);
 
     UpdateTitle();
@@ -234,12 +247,12 @@ void MainFrame::LoadHtmlPage(const std::string& html) {
 }
 
 void MainFrame::ShowWelcome() {
-    LoadHtmlPage(WelcomeHtml());
+    LoadHtmlPage(WelcomeHtml(theme_, palette_));
 }
 
 void MainFrame::DoRender(const std::string& md, const wxString& file_path, long scroll_y) {
     if (!webview_) return;
-    RenderResult r = Renderer::Render(md, file_path, theme_, scroll_y);
+    RenderResult r = Renderer::Render(md, file_path, theme_, scroll_y, palette_);
     LoadHtmlPage(r.html);
 }
 
@@ -306,7 +319,7 @@ void MainFrame::OnZoomReset(wxCommandEvent&) {
 
 void MainFrame::OnAbout(wxCommandEvent&) {
     wxMessageBox("mark-preview — simple Markdown viewer\n"
-                 "Built with wxWidgets, cmark-gfm, KaTeX, Mermaid, highlight.js.\n",
+                 "Built with wxWidgets, cmark-gfm, MathJax, Mermaid, highlight.js.\n",
                  "About mark-preview", wxOK | wxICON_INFORMATION, this);
 }
 
@@ -410,12 +423,31 @@ void MainFrame::OnMouseWheel(wxMouseEvent& evt) {
 }
 
 void MainFrame::OnSysColourChanged(wxSysColourChangedEvent& evt) {
-    Theme t = ThemeDetector::Detect();
-    if (t != theme_) {
-        theme_ = t;
-        if (!current_path_.empty()) Reload(true);
+    if (!use_default_theme_ && !palette_ && ThemeDetector::Detect() != theme_) {
+        ApplyTheme();
+        if (current_path_.empty()) ShowWelcome();
+        else Reload(true);
     }
     evt.Skip();
+}
+
+void MainFrame::OnThemeTimer(wxTimerEvent&) {
+    auto palette = ThemeDetector::ReadOmarchyPalette();
+    if (palette == palette_) return;
+    palette_ = std::move(palette);
+    ApplyTheme();
+    if (current_path_.empty()) ShowWelcome();
+    else Reload(true);
+}
+
+void MainFrame::ApplyTheme() {
+    theme_ = palette_ ? palette_->mode : ThemeDetector::Detect();
+    auto* status = GetStatusBar();
+    status->SetBackgroundColour(palette_
+        ? wxColour(wxString::FromUTF8(palette_->colors.at("background"))) : wxNullColour);
+    status->SetForegroundColour(palette_
+        ? wxColour(wxString::FromUTF8(palette_->colors.at("foreground"))) : wxNullColour);
+    status->Refresh();
 }
 
 bool MarkdownDropTarget::OnDropFiles(wxCoord, wxCoord, const wxArrayString& files) {

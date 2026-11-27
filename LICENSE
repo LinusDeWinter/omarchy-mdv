@@ -25,7 +25,7 @@ SOFTWARE.
 This binary bundles the following third-party assets, downloaded at build
 time by `scripts/fetch-assets.sh` and embedded as byte arrays:
 
-- KaTeX                 (MIT)        https://github.com/KaTeX/KaTeX
+- MathJax               (Apache-2.0) https://github.com/mathjax/MathJax
 - Mermaid               (MIT)        https://github.com/mermaid-js/mermaid
 - highlight.js          (BSD-3)      https://github.com/highlightjs/highlight.js
 - github-markdown-css   (MIT)        https://github.com/sindresorhus/github-markdown-css

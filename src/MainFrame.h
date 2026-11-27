@@ -15,7 +15,7 @@ namespace mp {
 
 class MainFrame : public wxFrame {
 public:
-    MainFrame();
+    explicit MainFrame(bool use_default_theme);
 
     // Open `path` and render it. If `path` is empty, show the welcome page.
     void OpenFile(const wxString& path);
@@ -49,6 +49,8 @@ private:
     void OnNavigating(wxWebViewEvent& evt);
     void OnLoaded(wxWebViewEvent& evt);
     void OnSysColourChanged(wxSysColourChangedEvent& evt);
+    void OnThemeTimer(wxTimerEvent&);
+    void ApplyTheme();
     void OnMouseWheel(wxMouseEvent& evt);
 
 #ifdef __WXGTK__
@@ -66,6 +68,9 @@ private:
     wxWebView*                       webview_ = nullptr;
     wxString                         current_path_;
     Theme                            theme_ = Theme::Light;
+    bool                             use_default_theme_;
+    std::optional<OmarchyPalette>    palette_;
+    wxTimer                          theme_timer_;
     float                            zoom_ = 1.0f;
     std::unique_ptr<FileWatcher>     watcher_;
 };

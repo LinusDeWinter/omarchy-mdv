@@ -1,11 +1,10 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="__THEME__">
+<html lang="en" data-theme="__THEME__" class="__PALETTE_CLASS__" style="__PALETTE_VARS__">
 <head>
 <meta charset="UTF-8">
 <title>__TITLE__</title>
 <base href="__BASE_URL__">
 <link rel="stylesheet" href="__ASSETS_URL__/__GHMD_CSS__">
-<link rel="stylesheet" href="__ASSETS_URL__/katex/katex.min.css">
 <link rel="stylesheet" href="__ASSETS_URL__/highlight/__HLJS_CSS__">
 <style>
 html { background-color: #ffffff; overflow-y: scroll; color-scheme: light; }
@@ -14,6 +13,8 @@ html, body { margin: 0; padding: 0; }
 body { box-sizing: border-box; padding: 32px 48px; }
 .markdown-body { box-sizing: border-box; max-width: 980px; margin: 0 auto; }
 .mermaid { background: transparent; text-align: center; margin: 16px 0; }
+.mermaid svg { max-width: 100%; height: auto; }
+.mp-math { white-space: pre-wrap; }
 /* Nautilus-style overlay scrollbar: invisible by default, faintly visible
    when the cursor is anywhere in the document, brighter on direct hover,
    completely hidden when the window loses focus. */
@@ -46,6 +47,55 @@ html.mp-blurred ::-webkit-scrollbar-thumb {
   background: transparent !important;
 }
 ::-webkit-scrollbar-corner { background: transparent; }
+
+.mp-omarchy {
+  --mp-surface: color-mix(in srgb, var(--mp-background) 93%, var(--mp-foreground));
+  --mp-border: color-mix(in srgb, var(--mp-background) 72%, var(--mp-foreground));
+  --mp-secondary-text: color-mix(in srgb, var(--mp-foreground) 75%, var(--mp-background));
+  background-color: var(--mp-background);
+  accent-color: var(--mp-accent, var(--mp-foreground));
+}
+html.mp-omarchy[data-theme="dark"] { background-color: var(--mp-background); }
+.mp-omarchy .markdown-body,
+.mp-omarchy .markdown-body table tr {
+  color: var(--mp-foreground);
+  background-color: var(--mp-background);
+}
+.mp-omarchy ::selection {
+  color: var(--mp-foreground);
+  background-color: var(--mp-selection, var(--mp-border));
+}
+.mp-omarchy .markdown-body a { color: var(--mp-accent, var(--mp-foreground)); }
+.mp-omarchy .markdown-body :focus-visible { outline-color: var(--mp-accent, var(--mp-foreground)); }
+.mp-omarchy .markdown-body :is(h1, h2, blockquote, th, td, tr, kbd, .footnotes) {
+  border-color: var(--mp-border);
+}
+.mp-omarchy .markdown-body :is(blockquote, h6, .footnotes) { color: var(--mp-secondary-text); }
+.mp-omarchy .markdown-body hr { background-color: var(--mp-border); }
+.mp-omarchy .markdown-body :is(img, pre code.hljs) { background-color: transparent; }
+.mp-omarchy .markdown-body :is(pre, :not(pre) > code, kbd, table tr:nth-child(even)) {
+  color: var(--mp-foreground);
+  background-color: var(--mp-surface);
+}
+.mp-omarchy .hljs,
+.mp-omarchy .hljs :is(.hljs-subst, .hljs-emphasis, .hljs-strong) { color: var(--mp-foreground); }
+.mp-omarchy .hljs :is(.hljs-comment, .hljs-code, .hljs-formula) { color: var(--mp-secondary-text); }
+.mp-omarchy .hljs :is(.hljs-keyword, .hljs-type, .hljs-doctag, .hljs-template-tag,
+                     .hljs-template-variable, .hljs-title) {
+  color: var(--mp-magenta, var(--mp-accent, var(--mp-foreground)));
+}
+.mp-omarchy .hljs :is(.hljs-string, .hljs-regexp, .hljs-name, .hljs-selector-tag) {
+  color: var(--mp-green, var(--mp-accent, var(--mp-foreground)));
+}
+.mp-omarchy .hljs :is(.hljs-number, .hljs-literal, .hljs-built_in, .hljs-symbol, .hljs-bullet) {
+  color: var(--mp-yellow, var(--mp-accent, var(--mp-foreground)));
+}
+.mp-omarchy .hljs :is(.hljs-attr, .hljs-attribute, .hljs-meta, .hljs-operator, .hljs-variable,
+                     .hljs-selector-attr, .hljs-selector-class, .hljs-selector-id, .hljs-section) {
+  color: var(--mp-blue, var(--mp-accent, var(--mp-foreground)));
+}
+.mp-omarchy .hljs-addition { color: var(--mp-green, var(--mp-foreground)); background: transparent; }
+.mp-omarchy .hljs-deletion { color: var(--mp-red, var(--mp-foreground)); background: transparent; }
 </style>
 </head>
 <body>
@@ -54,11 +104,21 @@ __CONTENT__
 </article>
 <script>
 window.__MARK_PREVIEW__ = { theme: "__THEME__", scrollY: __SCROLL_Y__ };
+window.MathJax = {
+  startup: { typeset: false },
+  options: { enableMenu: false },
+  tex: {
+    inlineMath: [['$', '$'], ['\\(', '\\)']],
+    displayMath: [['$$', '$$'], ['\\[', '\\]']],
+    tags: 'ams',
+    packages: { '[-]': ['autoload', 'require', 'html', 'noundefined'] }
+  },
+  svg: { fontCache: 'local' }
+};
 </script>
-<script src="__ASSETS_URL__/katex/katex.min.js"></script>
-<script src="__ASSETS_URL__/katex/auto-render.min.js"></script>
+<script src="__ASSETS_URL__/mathjax/tex-svg-full.js"></script>
 <script src="__ASSETS_URL__/highlight/highlight.min.js"></script>
-<script src="__ASSETS_URL__/mermaid/mermaid.min.js"></script>
+<script src="__ASSETS_URL__/mermaid/mermaid-11.min.js"></script>
 <script src="__ASSETS_URL__/app.js"></script>
 </body>
 </html>

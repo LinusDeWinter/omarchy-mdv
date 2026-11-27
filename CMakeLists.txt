@@ -50,26 +50,17 @@ set(ASSET_FILES
     assets/github-light.css
     assets/github-dark.css
     assets/app.js
-    assets/katex/katex.min.css
-    assets/katex/katex.min.js
-    assets/katex/auto-render.min.js
-    assets/mermaid/mermaid.min.js
+    assets/mathjax/tex-svg-full.js
+    assets/mermaid/mermaid-11.min.js
     assets/highlight/highlight.min.js
     assets/highlight/github.min.css
     assets/highlight/github-dark.min.css
 )
 
-# Glob KaTeX fonts (variable number of files).
-file(GLOB KATEX_FONT_FILES RELATIVE ${CMAKE_SOURCE_DIR}
-     assets/katex/fonts/*.woff2)
-list(SORT KATEX_FONT_FILES)
-
-set(ALL_ASSETS ${ASSET_FILES} ${KATEX_FONT_FILES})
-
 set(EMBEDDED_ASSET_HEADERS)
 set(EMBEDDED_INCLUDES "")
 set(EMBEDDED_TABLE "")
-foreach(asset ${ALL_ASSETS})
+foreach(asset ${ASSET_FILES})
     embed_asset(${CMAKE_SOURCE_DIR}/${asset} ${GENERATED_ASSETS_DIR} EMBEDDED_ASSET_HEADERS)
 
     file(RELATIVE_PATH ASSET_REL ${CMAKE_SOURCE_DIR}/assets ${CMAKE_SOURCE_DIR}/${asset})
@@ -97,6 +88,8 @@ add_executable(mark-preview
     src/Theme.cpp
     src/Resources.cpp
 )
+
+target_compile_definitions(mark-preview PRIVATE MARK_PREVIEW_VERSION="${PROJECT_VERSION}")
 
 if(APPLE)
     set_target_properties(mark-preview PROPERTIES

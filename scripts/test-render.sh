@@ -14,7 +14,8 @@ if [[ ! -x build/mp-render ]]; then
 fi
 
 OUT=$(mktemp /tmp/mp-render-test.XXXXXX.html)
-trap 'rm -f "$OUT"' EXIT
+FIXTURE=$(mktemp /tmp/mp-render-test.XXXXXX.md)
+trap 'rm -f "$OUT" "$FIXTURE"' EXIT
 
 ./build/mp-render samples/demo.md > "$OUT" 2>/dev/null
 
@@ -54,16 +55,14 @@ expect "autolink"               '<a href="https://github.com">'
 expect "code block ruby"        'class="language-ruby"'
 expect "code block go"          'class="language-go"'
 expect "code block mermaid"     'class="language-mermaid"'
-expect "math display dollar"    '$$'
-expect "math inline dollar"     '$E = mc^2$'
+expect "math display dollar"    '<span class="mp-math">$$'
+expect "math inline dollar"     '<span class="mp-math">$E = mc^2$</span>'
 
 echo "== bundled asset URLs =="
 expect "github-light.css link"  'github-light.css'
-expect "katex css link"         'katex/katex.min.css'
 expect "highlight css link"     'highlight/github.min.css'
-expect "katex js"               'katex/katex.min.js'
-expect "auto-render js"         'katex/auto-render.min.js'
-expect "mermaid js"             'mermaid/mermaid.min.js'
+expect "MathJax SVG bundle"     'mathjax/tex-svg-full.js'
+expect "Mermaid chart bundle"   'mermaid/mermaid-11.min.js'
 expect "highlight js"           'highlight/highlight.min.js'
 expect "app.js"                 'app.js'
 
@@ -73,6 +72,67 @@ expect "base ends with samples/"     'samples/">'
 
 echo "== safety =="
 forbid "raw <script>alert escaped" "<script>alert"
+
+cat > "$FIXTURE" <<'EOF'
+---
+title: Metadata
+---
+
+Heading
+---
+
+Inline \(x_a^2 + x_b^2\), escaped \$5 and $10 or $20, and `\(literal\)` and `$x$`.
+
+$$
+\begin{aligned}
+x_a & = x_b \\
+y_a & = y_b
+\end{aligned}
+$$
+
+\[\begin{pmatrix} a & b \\ c & d \end{pmatrix}\]
+
+\begin{align}
+c_a &= a + b \label{eq:sum}
+\end{align}
+
+---
+
+> ---
+
+***
+
+```text
+---
+\[literal\]
+```
+
+---
+
+```mermaid
+xychart
+  line [1, 4, 9]
+```
+EOF
+./build/mp-render "$FIXTURE" > "$OUT" 2>/dev/null
+
+echo "== page breaks and TeX preservation =="
+if [[ $(grep -c -F '<hr data-mp-page-break>' "$OUT") == 2 ]]; then
+    echo "  ok  only genuine separators are navigable"
+    pass=$((pass+1))
+else
+    echo "  FAIL expected exactly two navigable separators"
+    fail=$((fail+1))
+fi
+expect "Setext heading preserved"  '<h2>Heading</h2>'
+expect "inline TeX preserved"      '<span class="mp-math">\(x_a^2 + x_b^2\)</span>'
+expect "aligned math preserved"    'x_a &amp; = x_b \\'
+expect "matrix math preserved"     '<span class="mp-math">\[\begin{pmatrix} a &amp; b \\ c &amp; d \end{pmatrix}\]</span>'
+expect "bare AMS math preserved"   '<span class="mp-math">\begin{align}'
+expect "currency left alone"       'escaped $5 and $10 or $20'
+expect "inline code left alone"    '<code>\(literal\)</code> and <code>$x$</code>'
+expect "fenced TeX left alone"      '\[literal\]'
+expect "chart source preserved"    'line [1, 4, 9]'
 
 echo
 echo "Result: pass=$pass fail=$fail"

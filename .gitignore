@@ -5,6 +5,7 @@ compile_commands.json
 
 # Downloaded by scripts/fetch-assets.sh
 assets/katex/
+assets/mathjax/
 assets/mermaid/
 assets/highlight/
 assets/github-light.css
